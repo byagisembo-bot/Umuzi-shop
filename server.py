@@ -9,7 +9,28 @@ def load(f):
 def save(f,d):
     with open(f,'w') as x: json.dump(d,x)
 class H(BaseHTTPRequestHandler):
-    def do_GET(self):
+    def do_    def do_DELETE(self):
+        p = urlparse(self.path).path
+        if p.startswith('/api/chat/'):
+            try:
+                msg_id = int(p.split('/')[-1])
+                for fname in ['chat.json', 'messages.json']:
+                    try:
+                        msgs = load(fname)
+                        new_msgs = [m for m in msgs if m.get('id') != msg_id]
+                        if len(new_msgs) != len(msgs):
+                            save(fname, new_msgs)
+                            break
+                    except:
+                        pass
+                self.send_response(200)
+                self.send_header('Content-Type','application/json')
+                self.send_header('Access-Control-Allow-Origin','*')
+                self.end_headers()
+                self.wfile.write(b'{"success": true}')
+            except:
+                self.send_response(500); self.end_headers()
+            returnGET(self):
         p=urlparse(self.path).path
         if p=='/':
             self.send_response(200); self.send_header('Content-Type','text/html'); self.end_headers()
