@@ -1,0 +1,1 @@
+{"foods": [{"id": 1, "name": "Igitunguru", "price": "50", "img": "", "desc": "Aa"}], "orders": [{"food": "Igitunguru", "price": "50", "cost": 0, "profit": 50, "customer": "a", "phone": ""}]}
