@@ -1,96 +1,86 @@
-import json, os, threading, time
-from flask import Flask, request, jsonify, send_from_directory
-from flask_cors import CORS
-app = Flask(__name__)
-CORS(app)
-lock = threading.Lock()
-DEFAULT_FOODS = [
-  {"id": 1, "name": "Isombe + Ibirayi", "price": 2500, "cost": 1200, "stock": 20, "img": "", "desc": "Isombe ryiza cyane", "created": "Uyu munsi"},
-  {"id": 2, "name": "Akabenz + Umuceri", "price": 3000, "cost": 1500, "stock": 20, "img": "", "desc": "Akabenz karyoshye", "created": "Uyu munsi"},
-  {"id": 3, "name": "Ibishyimbo + Ibirayi", "price": 2000, "cost": 1000, "stock": 20, "img": "", "desc": "Ibishyimbo byiza", "created": "Uyu munsi"},
-  {"id": 4, "name": "Inyama Zokeje + Ibirayi", "price": 4000, "cost": 2000, "stock": 15, "img": "", "desc": "Inyama nziza", "created": "Uyu munsi"},
-]
-def load_json(name, default):
+import os
+import json, os, time
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.parse import urlparse
+
+def load(f):
     try:
-        with open(name, 'r', encoding='utf-8') as f:
-            d = json.load(f)
-            if name == 'foods.json' and len(d) == 0:
-                return DEFAULT_FOODS
-            return d
-    except:
-        if name == 'foods.json':
-            return DEFAULT_FOODS
-        return default
-def save_json(name, data):
-    with lock:
-        with open(name, 'w', encoding='utf-8') as f:
-            json.dump(data, f, ensure_ascii=False)
-@app.route('/api/chat')
-def get_chat():
-    return jsonify(load_json('chat.json', [])[-100:])
-@app.route('/api/chat', methods=['POST'])
-def post_chat():
-    d = request.json
-    chats = load_json('chat.json', [])
-    d['id'] = int(time.time()*1000)
-    chats.append(d)
-    save_json('chat.json', chats[-100:])
-    return jsonify({'ok': True})
-@app.route('/api/chat/<int:cid>', methods=['DELETE'])
-def del_chat(cid):
-    chats = [c for c in load_json('chat.json', []) if c.get('id') != cid]
-    save_json('chat.json', chats)
-    return jsonify({'ok': True})
-@app.route('/api/foods')
-def get_foods():
-    return jsonify(load_json('foods.json', DEFAULT_FOODS))
-@app.route('/api/add-food', methods=['POST'])
-def add_food():
-    d = request.json
-    foods = load_json('foods.json', DEFAULT_FOODS)
-    d['id'] = int(time.time()*1000)
-    foods.append(d)
-    save_json('foods.json', foods)
-    return jsonify({'ok': True})
-@app.route('/api/edit-food', methods=['POST'])
-def edit_food():
-    d = request.json
-    foods = load_json('foods.json', [])
-    for f in foods:
-        if str(f.get('id')) == str(d.get('id')):
-            f['name'] = d.get('name', f['name'])
-            f['price'] = d.get('price', f['price'])
-            f['cost'] = d.get('cost', f['cost'])
-            f['stock'] = d.get('stock', f['stock'])
-            f['desc'] = d.get('desc', f.get('desc',''))
-            f['img'] = d.get('img', f.get('img',''))
-            break
-    save_json('foods.json', foods)
-    return jsonify({'ok': True})
-@app.route('/api/delete-food', methods=['POST'])
-def del_food():
-    fid = request.json.get('id')
-    foods = [f for f in load_json('foods.json', []) if str(f.get('id')) != str(fid)]
-    save_json('foods.json', foods)
-    return jsonify({'ok': True})
-@app.route('/api/orders')
-def get_orders():
-    return jsonify(load_json('orders.json', []))
-@app.route('/api/order', methods=['POST'])
-def post_order():
-    d = request.json
-    orders = load_json('orders.json', [])
-    d['id'] = int(time.time()*1000)
-    orders.append(d)
-    save_json('orders.json', orders)
-    return jsonify({'ok': True})
-@app.route('/api/clear-orders', methods=['POST'])
-def clear_orders():
-    save_json('orders.json', [])
-    return jsonify({'ok': True})
-@app.route('/')
-def index():
-    return send_from_directory('.', 'index.html')
-if __name__ == '__main__':
-    port = int(os.environ.get('PORT', 5000))
-    app.run(host='0.0.0.0', port=port)
+        with open(f) as x: return json.load(x)
+    except: return []
+
+def save(f,d):
+    with open(f,'w') as x: json.dump(d,x)
+
+class H(BaseHTTPRequestHandler):
+    def do_GET(self):
+        p=urlparse(self.path).path
+        if p=='/':
+            self.send_response(200); self.send_header('Content-Type','text/html'); self.end_headers()
+            self.wfile.write(open('index.html','rb').read())
+        elif p=='/api/foods':
+            self.send_response(200); self.send_header('Content-Type','application/json'); self.send_header('Access-Control-Allow-Origin','*'); self.end_headers(); self.wfile.write(json.dumps(load('foods.json')).encode())
+        elif p=='/api/orders':
+            self.send_response(200); self.send_header('Content-Type','application/json'); self.send_header('Access-Control-Allow-Origin','*'); self.end_headers(); self.wfile.write(json.dumps(load('orders.json')).encode())
+        elif p=='/api/chat':
+            self.send_response(200); self.send_header('Content-Type','application/json'); self.send_header('Access-Control-Allow-Origin','*'); self.end_headers(); self.wfile.write(json.dumps(load('chat.json')).encode())
+        else:
+            self.send_response(404); self.end_headers()
+
+    def do_POST(self):
+        p=urlparse(self.path).path
+        length=int(self.headers.get('Content-Length',0))
+        body=self.rfile.read(length)
+        try:
+            data=json.loads(body.decode() or '{}')
+        except:
+            data={}
+        if p=='/api/orders':
+            orders=load('orders.json')
+            data['id']=int(time.time()*1000)
+            orders.append(data)
+            save('orders.json',orders)
+        elif p=='/api/chat':
+            chats=load('chat.json')
+            data['id']=int(time.time()*1000)
+            chats.append(data)
+            save('chat.json',chats)
+        elif p=='/api/foods':
+            foods=load('foods.json')
+            foods.append(data)
+            save('foods.json',foods)
+        self.send_response(200); self.send_header('Content-Type','application/json'); self.send_header('Access-Control-Allow-Origin','*'); self.end_headers(); self.wfile.write(b'{"success": true}')
+
+    def do_DELETE(self):
+        p=urlparse(self.path).path
+        if p.startswith('/api/chat/'):
+            try:
+                msg_id=int(p.split('/')[-1])
+                msgs=load('chat.json')
+                new_msgs=[m for m in msgs if m.get('id')!=msg_id]
+                save('chat.json',new_msgs)
+                # Gerageza na messages.json niba ihari
+                try:
+                    msgs2=load('messages.json')
+                    new2=[m for m in msgs2 if m.get('id')!=msg_id]
+                    if len(new2)!=len(msgs2):
+                        save('messages.json',new2)
+                except:
+                    pass
+                self.send_response(200); self.send_header('Content-Type','application/json'); self.send_header('Access-Control-Allow-Origin','*'); self.end_headers(); self.wfile.write(b'{"success": true}')
+            except:
+                self.send_response(500); self.end_headers()
+            return
+        self.send_response(404); self.end_headers()
+
+    def do_OPTIONS(self):
+        self.send_response(200)
+        self.send_header('Access-Control-Allow-Origin','*')
+        self.send_header('Access-Control-Allow-Methods','GET, POST, DELETE, OPTIONS')
+        self.send_header('Access-Control-Allow-Headers','Content-Type')
+        self.end_headers()
+
+    def log_message(self, format, *args):
+        return
+
+port=int(os.environ.get('PORT',10000))
+HTTPServer(('0.0.0.0',port),H).serve_forever()
